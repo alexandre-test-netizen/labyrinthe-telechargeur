@@ -1,0 +1,87 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Recuperation du code
+        uses: actions/checkout@v7
+
+      - name: Installation de Python 3.11 (64 bits)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+
+      - name: Installation des dependances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Telechargement de yt-dlp.exe officiel
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "yt-dlp.exe"
+          $size = (Get-Item "yt-dlp.exe").Length
+          Write-Host "yt-dlp.exe : $([math]::Round($size / 1MB, 1)) Mo"
+          if ($size -lt 5MB) {
+            throw "Le fichier yt-dlp.exe telecharge semble invalide."
+          }
+          .\yt-dlp.exe --version
+
+      - name: Telechargement de deno.exe officiel
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile "deno.zip"
+          Expand-Archive -Path "deno.zip" -DestinationPath "deno_tmp" -Force
+          if (-not (Test-Path "deno_tmp\deno.exe")) {
+            throw "deno.exe introuvable dans l'archive officielle."
+          }
+          Copy-Item -Path "deno_tmp\deno.exe" -Destination "deno.exe" -Force
+          Remove-Item -Path "deno.zip", "deno_tmp" -Recurse -Force
+          $size = (Get-Item "deno.exe").Length
+          Write-Host "deno.exe : $([math]::Round($size / 1MB, 1)) Mo"
+          .\deno.exe --version
+
+      - name: Installation et verification de FFmpeg
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          $candidates = Get-ChildItem -Path "$env:ChocolateyInstall\lib\ffmpeg*" -Filter "ffmpeg.exe" -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object Length -Descending
+          if (-not $candidates) {
+            throw "Impossible de localiser ffmpeg.exe dans Chocolatey."
+          }
+          $realFfmpeg = $candidates[0]
+          Write-Host "FFmpeg retenu : $($realFfmpeg.FullName) ($([math]::Round($realFfmpeg.Length / 1MB, 1)) Mo)"
+          if ($realFfmpeg.Length -lt 20MB) {
+            throw "ffmpeg.exe semble trop petit (shim probable)."
+          }
+          Copy-Item -Path $realFfmpeg.FullName -Destination "ffmpeg.exe" -Force
+
+      - name: Compilation avec PyInstaller
+        run: pyinstaller --noconfirm --clean --onedir --windowed --name "LabyrintheTelechargeur" --collect-all customtkinter --collect-all certifi app.py
+
+      - name: Integration des binaires et controle final
+        shell: pwsh
+        run: |
+          Copy-Item -Path "yt-dlp.exe" -Destination "dist\LabyrintheTelechargeur\yt-dlp.exe" -Force
+          Copy-Item -Path "ffmpeg.exe" -Destination "dist\LabyrintheTelechargeur\ffmpeg.exe" -Force
+          Copy-Item -Path "deno.exe" -Destination "dist\LabyrintheTelechargeur\deno.exe" -Force
+          foreach ($f in @("LabyrintheTelechargeur.exe", "yt-dlp.exe", "ffmpeg.exe", "deno.exe")) {
+            if (-not (Test-Path "dist\LabyrintheTelechargeur\$f")) {
+              throw "$f manquant dans le dossier compile."
+            }
+          }
+
+      - name: Empaquetage du dossier Windows
+        uses: actions/upload-artifact@v7
+        with:
+          name: LabyrintheTelechargeur-Windows
+          path: dist/LabyrintheTelechargeur
