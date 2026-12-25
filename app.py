@@ -44,7 +44,6 @@ if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
             "DuLabyrinthe.Telechargeur"
         )
-        )
     except Exception:
         pass
 
