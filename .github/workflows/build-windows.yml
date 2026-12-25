@@ -66,7 +66,7 @@ jobs:
           Copy-Item -Path $realFfmpeg.FullName -Destination "ffmpeg.exe" -Force
 
       - name: Compilation avec PyInstaller
-        run: pyinstaller --noconfirm --clean --onedir --windowed --name "LabyrintheTelechargeur" --collect-all customtkinter --collect-all certifi app.py
+        run: pyinstaller --noconfirm --clean --onedir --windowed --name "LabyrintheTelechargeur" --icon "icon.ico" --add-data "icon.ico;." --collect-all customtkinter --collect-all certifi app.py
 
       - name: Integration des binaires et controle final
         shell: pwsh
