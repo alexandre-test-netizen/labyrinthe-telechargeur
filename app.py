@@ -37,6 +37,17 @@ from downloader_engine import (
     update_ytdlp,
 )
 
+if sys.platform == "win32":
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "DuLabyrinthe.Telechargeur"
+        )
+        )
+    except Exception:
+        pass
+
 APP_TITLE = "Du Labyrinthe aux Hypothèses - Téléchargeur"
 
 
@@ -85,10 +96,26 @@ def _install_global_error_hooks() -> None:
     sys.excepthook = _sys_hook
     threading.excepthook = _thread_hook
 
+def _find_icon_file(filename: str = "icon.ico") -> Path | None:
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / filename)
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / filename)
+    candidates.append(Path(__file__).resolve().parent / filename)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
 
 class VideoDownloaderApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
+        self._apply_window_icon()
+        if sys.platform == "win32":
+            # CustomTkinter réapplique parfois son icône par défaut ~200 ms après le démarrage
+            self.after(250, self._apply_window_icon)
         ctk.set_appearance_mode("System")
         ctk.set_default_color_theme("blue")
 
@@ -115,6 +142,25 @@ class VideoDownloaderApp(ctk.CTk):
         messagebox.showerror(
             "Erreur inattendue", f"{val}\n\nDétail écrit dans erreur.log."
         )
+
+    def _apply_window_icon(self) -> None:
+        if sys.platform == "win32":
+            ico = _find_icon_file("icon.ico")
+            if ico is not None:
+                try:
+                    self.iconbitmap(str(ico))
+                except Exception:
+                    pass
+        else:
+            png = _find_icon_file("icon.png")
+            if png is not None:
+                try:
+                    import tkinter as tk
+
+                    self._icon_photo = tk.PhotoImage(file=str(png))
+                    self.iconphoto(True, self._icon_photo)
+                except Exception:
+                    pass
 
     def _build_ui(self) -> None:
         container = ctk.CTkFrame(self, fg_color="transparent")
